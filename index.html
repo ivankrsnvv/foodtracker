@@ -1,0 +1,102 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Дневник питания</title>
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Дневник">
+<meta name="theme-color" content="#eef3ec" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1b1420" media="(prefers-color-scheme: dark)">
+<link rel="apple-touch-icon" href="icon.png">
+<link href="https://fonts.googleapis.com/css2?family=Onest:wght@400;600&family=Unbounded:wght@600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light;--bg:#eef3ec;--card:#fff;--ink:#2a1830;--mute:#6f6374;--beet:#a3174f;--leaf:#4f8a3c;--line:#d8e0d5}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#1b1420;--card:#281e2f;--ink:#f3edf5;--mute:#b0a3b6;--beet:#e0517f;--leaf:#8cc474;--line:#3d3045}}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--ink);font:16px/1.45 Onest,system-ui,sans-serif;padding:calc(env(safe-area-inset-top) + 16px) 16px calc(env(safe-area-inset-bottom) + 90px);max-width:520px;margin:auto}
+h1,h2{font-family:Unbounded,system-ui,sans-serif}h1{font-size:23px}h2{font-size:15px;margin:22px 0 10px}
+button,input,textarea,select{font:inherit;color:inherit;font-size:16px}
+input,textarea,select{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:12px;padding:11px;min-width:0}
+button{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 14px;cursor:pointer}
+.main{background:var(--beet);border-color:var(--beet);color:#fff;font-weight:600;width:100%;padding:14px}
+.box{background:var(--card);border-radius:20px;padding:14px;margin-top:12px}
+.row{display:flex;gap:8px;align-items:center;margin-top:8px}.row>*{flex:1}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chips button{padding:6px 11px;border-radius:99px;font-size:14px}
+.chips button[aria-pressed=true]{background:var(--leaf);border-color:var(--leaf);color:var(--bg)}
+.meal{display:grid;grid-template-columns:52px 1fr auto;gap:8px;padding:12px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.meal b{color:var(--beet)}small{color:var(--mute);display:block}
+.del{border:0;background:none;color:var(--mute);align-self:start}
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.dot{aspect-ratio:1;border-radius:50%;background:var(--line);display:grid;place-items:center;font-size:13px}
+.dot.on{background:var(--leaf);color:var(--bg);font-weight:600}
+.bar{height:8px;background:var(--line);border-radius:9px;margin:4px 0 10px}.bar i{display:block;height:100%;background:var(--beet);border-radius:9px}
+nav{position:fixed;left:0;right:0;bottom:0;display:flex;gap:8px;padding:10px 16px calc(env(safe-area-inset-bottom) + 10px);background:var(--bg);border-top:1px solid var(--line)}
+nav button{flex:1}nav [aria-current=true]{background:var(--ink);color:var(--bg)}
+</style></head><body>
+<main id="app"></main>
+<nav><button id="t1">Дневник</button><button id="t2">Сводка</button></nav>
+<script>
+const KEY='food-diary-v1',$=s=>document.querySelector(s);
+const TAGS=['Овощи','Фрукты','Белок','Крупы','Молочное','Сладкое','Фастфуд','Напиток'];
+const TYPES=['Завтрак','Обед','Ужин','Перекус'];
+let db={meals:[]},tab=1,period=null,picked=new Set();
+try{db=JSON.parse(localStorage.getItem(KEY))||db}catch(e){}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){alert('Не удалось сохранить. Откройте сайт вне приватного режима.')}}
+const iso=d=>new Date(d-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const date=s=>new Date(s+'T12:00');
+const add=(s,n)=>{const d=date(s);d.setDate(d.getDate()+n);return iso(d)};
+const nice=s=>date(s).toLocaleDateString('ru-RU',{day:'numeric',month:'long'});
+const esc=s=>s.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+let day=iso(new Date());
+
+function diary(){
+ const list=db.meals.filter(m=>m.date===day).sort((a,b)=>a.time.localeCompare(b.time));
+ const h=new Date().getHours(),def=h<11?0:h<16?1:h<22?2:3;
+ $('#app').innerHTML=`<h1>Что ели ${day===iso(new Date())?'сегодня':nice(day)}?</h1>
+ <div class="row"><input type="date" id="day" value="${day}"></div>
+ <form class="box" id="f"><textarea id="text" rows="2" placeholder="Например: гречка с курицей, чай" required></textarea>
+ <div class="row"><select id="type">${TYPES.map((t,i)=>`<option ${i===def?'selected':''}>${t}</option>`).join('')}</select><input type="time" id="time" value="${new Date().toTimeString().slice(0,5)}" required></div>
+ <div class="chips">${TAGS.map(t=>`<button type="button" data-tag="${t}" aria-pressed="${picked.has(t)}">${t}</button>`).join('')}</div>
+ <button class="main">Записать</button></form>
+ <h2>Записи за день</h2>${list.map(m=>`<div class="meal"><b>${esc(m.time)}</b><div>${esc(m.text)}<small>${[m.type,...m.tags].map(esc).join(', ')}</small></div><button class="del" data-del="${m.id}" aria-label="Удалить">✕</button></div>`).join('')||'<small>Пока пусто. Добавьте первый приём пищи.</small>'}`;
+ $('#day').onchange=e=>{day=e.target.value||day;render()};
+ $('#f').onsubmit=e=>{e.preventDefault();const text=$('#text').value.trim();if(!text)return;
+  db.meals.push({id:Date.now(),date:day,time:$('#time').value,type:$('#type').value,text,tags:[...picked]});picked.clear();save();render()};
+ document.querySelectorAll('[data-tag]').forEach(b=>b.onclick=()=>{const t=b.dataset.tag;picked.has(t)?picked.delete(t):picked.add(t);b.setAttribute('aria-pressed',picked.has(t))});
+ document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{if(b.textContent==='✕'){b.textContent='Удалить?';return}db.meals=db.meals.filter(m=>m.id!=b.dataset.del);save();render()});
+}
+
+function summary(){
+ const today=iso(new Date());
+ const dates=db.meals.map(m=>m.date).sort();
+ const start=dates[0]||today,idx=s=>Math.floor(Math.round((date(s)-date(start))/864e5)/14);
+ const last=Math.max(idx(today),idx(dates[dates.length-1]||today));
+ if(period===null||period>last)period=idx(today);
+ const from=add(start,period*14),to=add(from,13),days=[...Array(14)].map((_,i)=>add(from,i));
+ const ms=db.meals.filter(m=>days.includes(m.date)),logged=new Set(ms.map(m=>m.date)).size;
+ const per=logged?(ms.length/logged).toFixed(1):0;
+ const count=a=>Object.entries(a.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{})).sort((a,b)=>b[1]-a[1]);
+ const tags=count(ms.flatMap(m=>m.tags)),types=count(ms.map(m=>m.type)),top=count(ms.map(m=>m.text.toLowerCase())).filter(x=>x[1]>1).slice(0,5);
+ const bars=a=>a.map(([k,n])=>`${esc(k)}: ${n}<div class="bar"><i style="width:${n/a[0][1]*100}%"></i></div>`).join('')||'<small>Нет данных</small>';
+ $('#app').innerHTML=`<h1>Сводка за 2 недели</h1>
+ <div class="row"><select id="per">${[...Array(last+1)].map((_,i)=>last-i).map(i=>`<option value="${i}" ${i===period?'selected':''}>${nice(add(start,i*14))} – ${nice(add(start,i*14+13))}</option>`).join('')}</select></div>
+ <p><small>${to<today?'Период завершён':'Период ещё идёт, итог будет '+nice(to)}</small></p>
+ <div class="box"><div class="strip">${days.map(d=>`<div class="dot ${ms.some(m=>m.date===d)?'on':''}">${date(d).getDate()}</div>`).join('')}</div></div>
+ <div class="box">Дней с записями: <b>${logged} из 14</b><br>Приёмов пищи: <b>${ms.length}</b><br>В среднем за день: <b>${per}</b></div>
+ <h2>Что было в тарелке</h2><div class="box">${bars(tags)}</div>
+ <h2>Приёмы пищи</h2><div class="box">${bars(types)}</div>
+ <h2>Часто повторялось</h2><div class="box">${bars(top)}</div>
+ <h2>Резервная копия</h2><div class="row"><button id="exp">Сохранить</button><button id="imp">Восстановить</button></div><input type="file" id="file" accept=".json" hidden>`;
+ $('#per').onchange=e=>{period=+e.target.value;render()};
+ $('#exp').onclick=async()=>{const f=new File([JSON.stringify(db)],'dnevnik-'+today+'.json',{type:'application/json'});
+  if(navigator.canShare&&navigator.canShare({files:[f]})){try{await navigator.share({files:[f]})}catch(e){}}
+  else{const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click()}};
+ $('#imp').onclick=()=>$('#file').click();
+ $('#file').onchange=async e=>{try{const d=JSON.parse(await e.target.files[0].text());
+  if(!Array.isArray(d.meals))throw 0;
+  if(!confirm('Заменить текущие записи копией?'))return;db=d;period=null;save();render()}catch(x){alert('Это не файл копии дневника.')}};
+}
+function render(){tab===1?diary():summary();$('#t1').setAttribute('aria-current',tab===1);$('#t2').setAttribute('aria-current',tab===2)}
+$('#t1').onclick=()=>{tab=1;render()};$('#t2').onclick=()=>{tab=2;render()};
+render();
+</script></body></html>
